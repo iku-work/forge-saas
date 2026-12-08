@@ -85,6 +85,23 @@ env:
     progressToStdout: true
 
 jobs:
+  # Accepted risks, each with its reason; the baseline scan carries the same
+  # ones in baseline.conf. Lowered to Informational rather than dropped, so
+  # they still show in the report but are never filed as issues.
+  - type: alertFilter
+    alertFilters:
+      # 2026-12-08 iku-work: "CSP: style-src unsafe-inline" on the app host,
+      # first reached when the scan began loading the web app's own pages.
+      # Deliberate: Radix and sonner inject <style> elements at runtime, and
+      # inline style cannot run script; script-src, the policy's real XSS
+      # defence, names hashes only. Reasoning beside the policy in
+      # Caddyfile.prod. No `url`: ZAP leaves ${STAGING_URL} unsubstituted
+      # there ("Invalid URL regex"), as it does in replacer rules, and the
+      # login page it fired on is outside the API-only context. This plan
+      # only ever scans staging, so the whole run is the right scope.
+      - ruleId: 10055
+        newRisk: "Info"
+
   - type: passiveScan-config
     parameters:
       maxAlertsPerRule: 10

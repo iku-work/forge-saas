@@ -116,10 +116,13 @@ overrides:
   # glob and eslint/typescript-eslint, all build tooling, so this crosses
   # majors on purpose, checked by lint, type-check, tests and every build
   # passing. minimatch@3 (eslint-plugin-react, Expo) is outside the advisory
-  # and keeps its own line. Exact, because 11.0.3 is the newest release past
-  # the one-week minimum age; Dependabot moves it on from there.
-  "minimatch@9": "11.0.3"
-  "minimatch@10": "11.0.3"
+  # and keeps its own line. Exact, and moved by hand: Dependabot does not edit
+  # overrides. 2026-12-08: 11.0.10, for CVE-2026-140008 (quadratic compile
+  # time on long wildcard patterns), the newest release past the one-week
+  # minimum age.
+  "minimatch@9": "11.0.10"
+  "minimatch@10": "11.0.10"
+  "minimatch@11": "11.0.10"
   # T-350: the rest of what trivy's HIGH set found once the job could finally
   # reach this step. All seven are transitive build tooling -- none is a
   # dependency of apps/web or any packages/* -- and every one is pinned to a
@@ -219,6 +222,25 @@ overrides:
   # fix the blanket override exists for, so pinning just this edge back to
   # 6.x keeps the security fix everywhere else without breaking native builds.
   "@expo/cli>tar": "^6.2.1"
+  # 2026-12-08: the same for cacache, which Expo CLI also pulls in. It asks
+  # for ^6.1.11 and never requires tar at all; the blanket floor above had
+  # moved it onto 7.x, whose CVE-2026-140229 and fourteen siblings are fixed
+  # only in 8.x. Back on its own line it is the 6.2.1 that .trivyignore.rego
+  # already accepts until the Expo upgrade (due before 2027-01-01).
+  "cacache>tar": "^6.2.1"
+  # 2026-12-08: from trivy, each on the major its consumers ask for.
+  # ws 6 is React Native 0.76's own (CVE-2026-140009); cross-spawn 6 and 7
+  # (CVE-2026-137197/-137198/-137199, Windows command injection) and
+  # engine.io 6 (CVE-2026-137200) are build and test tooling.
+  "ws@6": ">=6.2.7 <7"
+  "ws@7": ">=7.5.14 <8"
+  "ws@8": ">=8.23.1 <9"
+  "cross-spawn@6": ">=6.0.8 <7"
+  "cross-spawn@7": ">=7.1.2 <8"
+  "engine.io@6": ">=6.6.13 <7"
+  # GHSA-6jpm-p5cq-9q44 (moderate): Metro's minifier. Dependabot cannot raise
+  # a transitive dependency itself, so its security job failed on every run.
+  "terser@5": ">=5.51.3 <6"
 auditConfig:
   # `pnpm audit --audit-level=high` (CI's security job) reads the GitHub
   # advisory database, which is broader than trivy's -- so this list exists
@@ -243,6 +265,22 @@ auditConfig:
     - GHSA-qffp-2rhf-9h96
     - GHSA-r292-9mhp-454m
     - GHSA-r6q2-hw4h-h46w
+    # 2026-12-08: thirteen more against every tar below 8.0, so they reach the
+    # same 6.2.1 (@expo/cli and its cacache). Same reasoning, same way out:
+    # the Expo upgrade, step 1 of .scratch/mobile/spec.md.
+    - GHSA-343g-5v7x-x325
+    - GHSA-5qxq-cgm8-6j7r
+    - GHSA-7c32-79xj-j3jp
+    - GHSA-9239-v992-p74f
+    - GHSA-9hmx-4f52-v64x
+    - GHSA-ffhw-4r4q-5cwv
+    - GHSA-gvrf-jx37-rjv5
+    - GHSA-hqgx-p3r3-2cfg
+    - GHSA-mhqm-9wj8-w7r4
+    - GHSA-mpg7-vg3p-wc3m
+    - GHSA-qv2w-fc3h-pm27
+    - GHSA-wpwg-r92p-fjjh
+    - GHSA-xm6h-2993-3ch9
     # image-size, via metro (React Native's bundler). 2.0.3 exists now
     # (2026-10-01) but is a major: metro calls `require("image-size")` as a
     # function and 2.x exports a named `imageSize`. Dated trivy entries in
