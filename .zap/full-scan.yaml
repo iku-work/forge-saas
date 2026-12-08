@@ -95,11 +95,12 @@ jobs:
       # Deliberate: Radix and sonner inject <style> elements at runtime, and
       # inline style cannot run script; script-src, the policy's real XSS
       # defence, names hashes only. Reasoning beside the policy in
-      # Caddyfile.prod.
+      # Caddyfile.prod. No `url`: ZAP leaves ${STAGING_URL} unsubstituted
+      # there ("Invalid URL regex"), as it does in replacer rules, and the
+      # login page it fired on is outside the API-only context. This plan
+      # only ever scans staging, so the whole run is the right scope.
       - ruleId: 10055
         newRisk: "Info"
-        url: "${STAGING_URL}/.*"
-        urlRegex: true
 
   - type: passiveScan-config
     parameters:
