@@ -142,6 +142,11 @@ jobs:
             exit 0
           fi
 
+          # The label every finding is filed under. Created here, not by hand,
+          # so the first real finding is filed instead of failing the run on
+          # "could not add label: 'security' not found" (2026-12-06).
+          gh label create security --force --color B60205             --description "Security finding (filed by the ZAP full scan)"
+
           # One row per (pluginid, name), Medium/High risk only (riskcode 2 or 3).
           jq -r '
             [.site[]?.alerts[]? | select((.riskcode | tonumber) >= 2)]
