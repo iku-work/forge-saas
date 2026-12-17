@@ -203,8 +203,11 @@ async def seed_load(session: AsyncSession, redis: Redis, *, password: str) -> No
 
     await _grant_storage_entitlement(session, redis, org, pool[0].id)
     await _seed_filler_members(session, org.id)
-    await _seed_notifications(session, org.id, pool)
-    await _seed_files(session, org.id, pool)
+    # Only what the product has: a module that is off has no table to fill.
+    if is_enabled("notifications"):
+        await _seed_notifications(session, org.id, pool)
+    if is_enabled("file_storage"):
+        await _seed_files(session, org.id, pool)
 
 
 _MIN_PASSWORD_LENGTH = 16
