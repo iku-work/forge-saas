@@ -30,6 +30,15 @@ From the staging pentest, [docs/pentest-2026-11-18.md](docs/pentest-2026-11-18.m
   the last set. A run also puts back memberships and roles a test changed.
 
 ### Changed
+- **The API runs 2 uvicorn workers on a deployment** (`WEB_CONCURRENCY`), up
+  from one: on a 2 vCPU box the ceiling went from about 50 to about 75
+  requests a second. `/metrics` adds every worker up, so
+  `forge_db_pool_used` and `forge_db_pool_size` are totals now; the backend's
+  `mem_limit` is 1g. Numbers and how to measure your own:
+  `docs/runbooks/capacity.md`.
+- **Support-only mode:** the template no longer deploys itself. How to keep
+  `main` green, and the dates when accepted advisories expire:
+  `docs/runbooks/upkeep.md`.
 - **The weekly ZAP scan reaches routes with IDs in the path.** It used to send
   `{file_id}` and the like literally, so those routes stopped at validation.
   Each now gets a value of the right shape.
