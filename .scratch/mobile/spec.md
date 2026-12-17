@@ -3,9 +3,27 @@
 Status: ready-for-agent
 
 Written 2026-11-18 on the Windows machine, for a Claude Code session on the
-user's Mac (Xcode and Android Studio installed, versions possibly old). That
-session starts without the conversation that produced this. Everything it
-needs is here or in the files it names.
+user's Mac (Xcode and Android Studio installed, versions possibly old).
+Updated 2026-12-17: the deadline below is two weeks away, the target SDK is
+named, and the zod 4 date is added. That session starts without the
+conversation that produced this. Everything it needs is here or in the files
+it names.
+
+## Deadline first
+
+The template is in support-only mode (`docs/runbooks/upkeep.md`, its
+Calendar). Accepted advisories expire and turn CI's `security` job red on
+`main`:
+
+| Date | Entry | What ends it |
+|---|---|---|
+| **2027-01-01** | tar 6.2.1 (`.trivyignore.rego`), image-size CVE-2025-71329/71330 (`.trivyignore.yaml`) | step 1 |
+| 2027-01-24 | zod 3 CVE-2023-54404 | step 1b |
+| 2027-01-30 | decode-uri-component CVE-2026-118664 | step 1's react-navigation bump |
+
+Step 1 comes before everything else. If by **2026-12-29** it is not merged,
+or clearly will not be by the 31st, tell the user and stop: moving the dates
+is their decision, with a written reason in each entry.
 
 ## Why
 
@@ -24,8 +42,8 @@ have never run, and it pins Expo SDK 52, whose `@expo/cli` pulls `tar` 6.
   merges; commit and push only to your own branches. Never name a branch
   `dependabot`.
 - Stage files by name, never `git add -A`.
-- The Windows session runs a pentest against staging at the same time. Don't
-  change staging or its settings.
+- There is no staging or production any more (torn down 2026-12-17). Every
+  run is against the local stack (`docker compose up -d`, `make seed`).
 - If a decision is not covered here, ask the user. Don't guess.
 
 ## Order of work
@@ -39,9 +57,19 @@ the user before any update that needs their password or a restart.
 
 ### 1. Expo SDK upgrade
 
-- Go from SDK 52 to the latest stable SDK, **one major at a time**:
-  `npx expo install expo@^<next> --fix`, then `npx expo-doctor`, read that
-  SDK's upgrade notes, fix, test, and only then the next major.
+- Target: **SDK 58**, `latest` on npm on 2026-12-17 (58.1.4). 59 is still
+  `next`; don't take it.
+- Minimum for the deadline: **SDK 55**. Checked on npm 2026-12-17: `@expo/cli`
+  for SDK 53 and 54 asks for tar ^7, which has its own advisories fixed only
+  in tar 8, so those two trade one red for another. From 55 on `@expo/cli`
+  has no tar dependency. image-size comes in through metro: every metro up to
+  0.84 asks for image-size ^1, metro 0.88 has none. Check with
+  `pnpm why tar image-size` after each major.
+- Go **one major at a time**: `npx expo install expo@^<next> --fix`, then
+  `npx expo-doctor`, read that SDK's upgrade notes (React 19 arrives with 53,
+  and the New Architecture becomes the only one along the way), fix, test,
+  and only then the next major. Reaching 55 merged is the first milestone; 56
+  to 58 follow in their own PRs.
 - Done when:
   - `@expo/cli` no longer pulls `tar` 6;
   - the `tar`, `image-size` and Expo-related entries can come out of
@@ -66,6 +94,16 @@ the user before any update that needs their password or a restart.
 - CI's `security` job installs with a one-week minimum release age, stricter
   than local. Re-resolve the lockfile with
   `--config.minimum-release-age=10080` before pushing new dependencies.
+
+### 1b. zod 4 (before 2027-01-24)
+
+web, mobile, `packages/ui` and `packages/validation` all ask for zod ^3,
+whose CVE-2023-54404 gets no fix. Migrate to zod 4; the remote branch
+`zod-4-migration` has a start (PR #45 merged into it, never into `main`), so
+rebase or redo it as reads easier. Most of it is not mobile-specific, but the
+mobile forms need a simulator run. Done when nothing resolves zod 3
+(`pnpm why zod`) and CVE-2023-54404 is out of `.trivyignore.yaml`, along with
+GHSA-mrhx-c7xc-m3w5 in `auditConfig` if nothing needs it any more.
 
 ### 2. Run the Maestro flows for the first time
 
@@ -136,4 +174,5 @@ Check each, and write up the findings in `docs/` in the shape of
 ## Done when
 
 Steps 1 to 5 are merged, both simulators pass every Maestro flow, the expiring
-ignore entries are gone, and the security write-up is in `docs/`.
+ignore entries are gone (and their rows in `docs/runbooks/upkeep.md`'s
+Calendar), and the security write-up is in `docs/`.
