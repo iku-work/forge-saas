@@ -189,6 +189,14 @@ class Settings(BaseSettings):
     # Not published to the host by docker-compose: like the API's own
     # /metrics (T-202), this is an inside-the-network endpoint.
     WORKER_METRICS_PORT: int = 9100
+    # How many uvicorn processes serve the API. uvicorn reads it from the
+    # environment itself; declared here because backend/.env may not carry
+    # undeclared names. Sizing: docs/runbooks/capacity.md.
+    WEB_CONCURRENCY: int = Field(default=1, ge=1)
+    # Where those processes write their metrics so /metrics can add them up
+    # (prometheus_client reads it too). docker-compose.prod.yml sets it on the
+    # backend service only; unset means one process and its own registry.
+    PROMETHEUS_MULTIPROC_DIR: str | None = None
     DOMAIN: str = "localhost"  # used by Caddyfile.prod ($DOMAIN) and link generation
     # T-307: the *marketing* host, which is a different one -- the apex, with
     # the app on `app.`. Read by Caddyfile.prod's generated marketing block

@@ -10,18 +10,28 @@ Redis lazily via a sync client that's expected to fail closed (0.0) when
 unreachable, exactly like the health checks in test_health.py.
 """
 
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
+
 import pytest
 import redis
 from arq.constants import default_queue_name
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from prometheus_client import REGISTRY, CollectorRegistry
+from prometheus_client import REGISTRY, CollectorRegistry, Gauge
 from prometheus_fastapi_instrumentator import Instrumentator
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.core import metrics as metrics_module
 from app.core.config import get_settings
 from app.core.jobs import SCAN_QUEUE_NAME
 from app.main import app
+
+if TYPE_CHECKING:
+    from sqlalchemy.pool import QueuePool
 
 
 def test_metrics_endpoint_returns_prometheus_text_format() -> None:
@@ -234,3 +244,64 @@ def test_scan_queue_depth_counts_the_scan_queue() -> None:
         assert REGISTRY.get_sample_value("forge_arq_queue_depth") == 0.0
     finally:
         client.delete(SCAN_QUEUE_NAME)
+
+
+async def test_pool_gauges_follow_checkouts_and_checkins(engine: AsyncEngine) -> None:
+    """The pool gauges are kept by pool events now (several uvicorn workers
+    cannot be read at scrape time), so they must come back to zero."""
+    pooled = create_async_engine(engine.url, pool_size=3, max_overflow=0)
+    registry = CollectorRegistry()
+    used = Gauge("used", "", registry=registry)
+    size = Gauge("size", "", registry=registry)
+    metrics_module._track_pool(cast("QueuePool", pooled.sync_engine.pool), used, size)
+    try:
+        assert registry.get_sample_value("size") == 3
+        async with pooled.connect():
+            assert registry.get_sample_value("used") == 1
+            async with pooled.connect():
+                assert registry.get_sample_value("used") == 2
+            assert registry.get_sample_value("used") == 1
+        assert registry.get_sample_value("used") == 0
+    finally:
+        await pooled.dispose()
+
+
+def test_metrics_in_multiprocess_mode_keep_every_gauge(tmp_path: Path) -> None:
+    """With WEB_CONCURRENCY > 1 the backend runs with PROMETHEUS_MULTIPROC_DIR,
+    and Instrumentator's own /metrics would serve only the per-process files:
+    the Redis-backed gauges went missing. A subprocess, because
+    prometheus_client picks its storage when it is first imported."""
+    script = (
+        "from fastapi.testclient import TestClient\n"
+        "from app.main import app\n"
+        "client = TestClient(app)\n"
+        "client.get('/metrics')\n"
+        "print(client.get('/metrics').text)\n"
+    )
+    result = subprocess.run(  # noqa: S603 -- fixed argv, no shell
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=tmp_path,  # no backend/.env: the test settings in the environment
+        env={
+            **os.environ,
+            "PYTHONPATH": str(Path(__file__).resolve().parents[1]),
+            "PROMETHEUS_MULTIPROC_DIR": str(tmp_path),
+        },
+    )
+    assert result.returncode == 0, result.stderr
+    body = result.stdout
+    for name in (
+        "forge_arq_queue_depth",
+        "forge_scan_queue_depth",
+        "forge_active_sessions",
+        "forge_reencrypt_remaining",
+        "forge_webhook_queue_depth",
+        "forge_db_pool_size",
+        "forge_db_pool_used",
+    ):
+        assert f"\n{name} " in body or f"\n{name}{{" in body, name
+    # The first request was counted in a file and read back from it.
+    assert 'http_requests_total{handler="/metrics"' in body
+    assert list(tmp_path.glob("*.db"))

@@ -28,14 +28,28 @@ itself.
 import logging
 import secrets
 import time
+from collections.abc import Callable, Iterator
 from typing import TYPE_CHECKING, cast
 
 import redis
-from fastapi import Depends, FastAPI, HTTPException, Request
-from prometheus_client import Counter, Gauge, Histogram, start_http_server
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    REGISTRY,
+    CollectorRegistry,
+    Counter,
+    Gauge,
+    Histogram,
+    generate_latest,
+    start_http_server,
+)
+from prometheus_client.core import GaugeMetricFamily
+from prometheus_client.multiprocess import MultiProcessCollector
+from prometheus_client.registry import Collector
 from prometheus_fastapi_instrumentator import Instrumentator
 from redis.backoff import NoBackoff
 from redis.retry import Retry
+from sqlalchemy import event
 
 from app.core.config import get_settings
 from app.core.db import write_engine
@@ -66,21 +80,19 @@ WEBHOOK_QUEUE_DEPTH_REDIS_KEY = "metrics:webhook_queue_depth"
 # correct depth query against this key.
 _ARQ_QUEUE_KEY = "arq:queue"
 
+# Several uvicorn workers (WEB_CONCURRENCY) are several processes, each with
+# its own pool. "livesum" makes a multiprocess scrape add them up, so these
+# read as the whole backend's pool, whichever worker answers. One process:
+# the mode is ignored and nothing changes.
 FORGE_DB_POOL_USED = Gauge(
-    "forge_db_pool_used", "Checked-out connections in the backend's async engine pool"
+    "forge_db_pool_used",
+    "Checked-out connections in the backend's async engine pools",
+    multiprocess_mode="livesum",
 )
 FORGE_DB_POOL_SIZE = Gauge(
-    "forge_db_pool_size", "Configured size of the backend's async engine pool"
-)
-FORGE_ARQ_QUEUE_DEPTH = Gauge("forge_arq_queue_depth", "Pending jobs waiting in the ARQ queue")
-# Review OCT-04: scans have their own queue and worker (R4), so their backlog
-# needs its own number; the shared one never sees them.
-FORGE_SCAN_QUEUE_DEPTH = Gauge(
-    "forge_scan_queue_depth", "Pending virus scans waiting in the scan queue"
-)
-FORGE_ACTIVE_SESSIONS = Gauge(
-    "forge_active_sessions",
-    "Non-revoked, non-expired sessions (refreshed every 60s by a worker job, not per-scrape)",
+    "forge_db_pool_size",
+    "Configured size of the backend's async engine pools",
+    multiprocess_mode="livesum",
 )
 FORGE_STRIPE_WEBHOOK_SECONDS = Histogram(
     "forge_stripe_webhook_seconds", "Time spent handling a single Stripe webhook event"
@@ -115,6 +127,8 @@ FORGE_BREAKER_STATE = Gauge(
     "forge_breaker_state",
     "Circuit breaker state per integration (0=closed, 1=half-open, 2=open)",
     ["integration"],
+    # Each worker process has its own breakers: report the worst of them.
+    multiprocess_mode="max",
 )
 FORGE_BREAKER_OPEN_TOTAL = Counter(
     "forge_breaker_open_total",
@@ -134,14 +148,6 @@ FORGE_REENCRYPT_ROWS_TOTAL = Counter(
     "forge_reencrypt_rows_total",
     "Rows rewritten onto the current primary ENCRYPTION_KEY",
     ["table", "column"],
-)
-FORGE_REENCRYPT_REMAINING = Gauge(
-    "forge_reencrypt_remaining",
-    "Rows the running key-rotation job has not scanned yet (0 when no rotation is in flight)",
-)
-FORGE_WEBHOOK_QUEUE_DEPTH = Gauge(
-    "forge_webhook_queue_depth",
-    "Webhook deliveries awaiting an attempt (published by the worker, not per-scrape)",
 )
 # Label cardinality is bounded by WebhookDelivery.status's four values, which
 # is the bar the FORGE_REENCRYPT_ROWS_TOTAL comment below sets: a label whose
@@ -271,21 +277,87 @@ def _read_webhook_queue_depth() -> float:
     return _read_published_gauge(WEBHOOK_QUEUE_DEPTH_REDIS_KEY)
 
 
-def _read_db_pool_used() -> int:
-    return cast("QueuePool", write_engine.pool).checkedout()
+# Read from Redis when scraped, so they answer the same whichever process
+# serves /metrics. Not Gauge(...).set_function: a multiprocess scrape reads
+# only the values processes wrote to files, so a callback gauge would vanish.
+_SCRAPE_TIME_GAUGES: tuple[tuple[str, str, Callable[[], float]], ...] = (
+    ("forge_arq_queue_depth", "Pending jobs waiting in the ARQ queue", _read_arq_queue_depth),
+    # Review OCT-04: scans have their own queue and worker (R4), so their
+    # backlog needs its own number; the shared one never sees them.
+    (
+        "forge_scan_queue_depth",
+        "Pending virus scans waiting in the scan queue",
+        lambda: _read_arq_queue_depth(SCAN_QUEUE_NAME),
+    ),
+    (
+        "forge_active_sessions",
+        "Non-revoked, non-expired sessions (refreshed every 60s by a worker job, not per-scrape)",
+        _read_active_sessions,
+    ),
+    (
+        "forge_reencrypt_remaining",
+        "Rows the running key-rotation job has not scanned yet (0 when no rotation is in flight)",
+        _read_reencrypt_remaining,
+    ),
+    (
+        "forge_webhook_queue_depth",
+        "Webhook deliveries awaiting an attempt (published by the worker, not per-scrape)",
+        _read_webhook_queue_depth,
+    ),
+)
 
 
-def _read_db_pool_size() -> int:
-    return cast("QueuePool", write_engine.pool).size()
+class _ScrapeTimeCollector(Collector):
+    def collect(self) -> Iterator[GaugeMetricFamily]:
+        for name, documentation, read in _SCRAPE_TIME_GAUGES:
+            yield GaugeMetricFamily(name, documentation, value=read())
+
+    def describe(self) -> Iterator[GaugeMetricFamily]:
+        # Without describe(), register() calls collect(): Redis at import.
+        for name, documentation, _read in _SCRAPE_TIME_GAUGES:
+            yield GaugeMetricFamily(name, documentation)
 
 
-FORGE_DB_POOL_USED.set_function(_read_db_pool_used)
-FORGE_DB_POOL_SIZE.set_function(_read_db_pool_size)
-FORGE_ARQ_QUEUE_DEPTH.set_function(_read_arq_queue_depth)
-FORGE_SCAN_QUEUE_DEPTH.set_function(lambda: _read_arq_queue_depth(SCAN_QUEUE_NAME))
-FORGE_ACTIVE_SESSIONS.set_function(_read_active_sessions)
-FORGE_REENCRYPT_REMAINING.set_function(_read_reencrypt_remaining)
-FORGE_WEBHOOK_QUEUE_DEPTH.set_function(_read_webhook_queue_depth)
+_SCRAPE_TIME_COLLECTOR = _ScrapeTimeCollector()
+REGISTRY.register(_SCRAPE_TIME_COLLECTOR)
+
+
+def _track_pool(pool: "QueuePool", used: Gauge, size: Gauge) -> None:
+    """Keep `used` and `size` current from pool events, not at scrape time:
+    a multiprocess scrape only sees what each process wrote down."""
+    size.set(pool.size())
+
+    def checked_out(*_args: object) -> None:
+        used.set(pool.checkedout())
+
+    def checked_in(*_args: object) -> None:
+        # Fires before the pool takes the connection back
+        # (_ConnectionRecord.checkin), so it still counts as out here.
+        used.set(pool.checkedout() - 1)
+
+    event.listen(pool, "checkout", checked_out)
+    event.listen(pool, "checkin", checked_in)
+
+
+_track_pool(
+    cast("QueuePool", write_engine.sync_engine.pool), FORGE_DB_POOL_USED, FORGE_DB_POOL_SIZE
+)
+
+
+def _scrape_registry() -> CollectorRegistry:
+    """What /metrics serves: this process's registry, or with several uvicorn
+    workers (PROMETHEUS_MULTIPROC_DIR set) every worker's, from their files.
+
+    ponytail: a worker that dies and is respawned leaves its files behind, so
+    its last livesum reading (pool use, in-flight requests) stays in the total
+    until the container restarts; uvicorn has no hook for mark_process_dead.
+    """
+    if not get_settings().PROMETHEUS_MULTIPROC_DIR:
+        return REGISTRY
+    registry = CollectorRegistry()
+    MultiProcessCollector(registry)  # type: ignore[no-untyped-call]  # prometheus_client leaves its __init__ unannotated
+    registry.register(_SCRAPE_TIME_COLLECTOR)
+    return registry
 
 
 def start_worker_metrics_server(port: int) -> None:
@@ -343,11 +415,10 @@ def init_metrics(app: FastAPI) -> None:
     # should_instrument_requests_inprogress: powers the "in-flight requests"
     # panel on T-204's api-overview.json dashboard -- off by default in this
     # instrumentator version, so it must be requested explicitly.
-    Instrumentator(should_instrument_requests_inprogress=True).instrument(app).expose(
-        app,
-        endpoint="/metrics",
-        include_in_schema=False,
-        # expose() forwards **kwargs to app.get(), so the endpoint it
-        # registers carries this dependency like any other route.
-        dependencies=[Depends(require_metrics_token)],
-    )
+    Instrumentator(should_instrument_requests_inprogress=True).instrument(app)
+
+    # Not Instrumentator.expose(): in multiprocess mode it serves a registry
+    # of its own, without the scrape-time gauges above.
+    @app.get("/metrics", include_in_schema=False, dependencies=[Depends(require_metrics_token)])
+    def metrics() -> Response:
+        return Response(generate_latest(_scrape_registry()), media_type=CONTENT_TYPE_LATEST)
