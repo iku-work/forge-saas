@@ -26,8 +26,26 @@ The ceiling is about 50 req/s: one process saturates one core. Past it
 nothing fails, requests queue, so the signal is latency, not errors. The
 300 ms p95 budget holds to about 25 req/s. Memory: 270 MiB warm.
 
-**2 workers:** not measured yet; it is the run after `WEB_CONCURRENCY=2`
-reaches staging.
+**2 workers, 2026-12-17** (`WEB_CONCURRENCY=2`, a801a9f):
+
+| Offered (iterations/s) | Served (req/s) | p95 | Errors |
+|---|---|---|---|
+| 5 | 15 | 209 ms | 0 |
+| 10 | 30 | 432 ms | 0 |
+| 15 | 44 | 529 ms | 0 |
+| 20 | 59 | 1.0 s | 0 |
+| 25 | 72 | 2.1 s | 0 |
+| 30 | 70 | 4.2 s | 0 |
+| 40 | 78 | 4.2 s | 3.6%, refused by Cloudflare |
+| 50 | 76 | 7.2 s | 0.3%, refused by Cloudflare |
+
+The ceiling is about 75 req/s, 1.5 times one worker's: Postgres, ClamAV
+(every upload is scanned), MinIO and Caddy share the same 2 vCPU. Below
+30 req/s the two settings are the same within the run-to-run noise of a path
+through Cloudflare; the second worker buys headroom, not speed. The errors
+are TCP refusals at Cloudflare's edge, which reads hundreds of new
+connections from one IP as a flood; the app answered every request it got.
+Memory after the run: 508 MiB of the 1 GiB `mem_limit`.
 
 ## Trigger
 
@@ -132,6 +150,10 @@ depends on the process count; `mem_limit` can stay.
 
 - Served req/s does not rise with workers: the bottleneck is elsewhere.
   `docker stats` for Postgres or ClamAV at 100% CPU, `slow-queries.md`.
+- `connection refused` in k6's log: Cloudflare's edge, not the box (check
+  the address against cloudflare.com/ips). One machine cannot push much past
+  75 req/s through it; spread the load over several, or measure the origin
+  from inside the network.
 - Errors instead of latency: a limit, not capacity. 429 is the rate limiter
   (staging raises `API_RATE_LIMIT`, see `deploy/staging.env`), 403 is
   Cloudflare, 502/504 is Caddy giving up on a queued request.
