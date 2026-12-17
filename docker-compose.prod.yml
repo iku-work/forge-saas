@@ -181,6 +181,7 @@ services:
     read_only: true
     tmpfs:
       - /tmp:size=64m
+      - /prometheus-multiproc:size=16m
     build:
       # Repo root, not ./backend: backend/Dockerfile COPYs both
       # backend/pyproject.toml and packages/i18n/locales (see its own header
@@ -193,6 +194,11 @@ services:
     restart: unless-stopped
     env_file:
       - ./backend/.env
+    # uvicorn starts WEB_CONCURRENCY processes (backend/.env, default 1).
+    # Each writes its metrics into PROMETHEUS_MULTIPROC_DIR, and /metrics adds
+    # them up (app/core/metrics.py). A tmpfs, so every start begins empty.
+    environment:
+      PROMETHEUS_MULTIPROC_DIR: /prometheus-multiproc
     command: uvicorn app.main:app --host 0.0.0.0
     depends_on:
       pgbouncer:
@@ -206,7 +212,9 @@ services:
       retries: 5
       start_period: 10s
     logging: *default-logging
-    mem_limit: 768m
+    # WEB_CONCURRENCY=2: about 270 MiB per warm worker, measured on staging
+    # (docs/runbooks/capacity.md), plus uvicorn's supervisor and headroom.
+    mem_limit: 1g
     networks:
       - edge
       - data

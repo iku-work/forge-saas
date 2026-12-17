@@ -445,7 +445,7 @@ class _Rotation:
         return last_pk, len(updates)
 
     async def _publish_rows_left(self) -> None:
-        """Mirrors the countdown into Redis for FORGE_REENCRYPT_REMAINING to serve.
+        """Mirrors the countdown into Redis for the forge_reencrypt_remaining gauge to serve.
 
         Best-effort by construction: a rotation that is going fine must not be
         derailed by an unreachable Redis, and the JobRecord checkpoint -- not
