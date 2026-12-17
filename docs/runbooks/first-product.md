@@ -88,8 +88,18 @@ Follow `new-server.md`, including everything in its verification list.
   (`.github/workflows/zap-full.yml` says what it needs).
 - **Rate limits:** the 5000 an hour per organization is an estimate. Check how many
   429s real traffic gets.
+- **AI pentest:** run [Shannon](https://github.com/KeygraphHQ/shannon) against your
+  staging, never production: it exploits what it finds, so it creates users and
+  changes data. Run it from a Mac or Linux (Windows only through WSL2), with an
+  Anthropic API key or a Claude subscription token (`claude setup-token`, which
+  spends that plan's usage). It reads the repository and signs in with a seeded
+  account (`pentest-prep.md`); a run takes 1 to 1.5 hours. The template's own
+  white-box pentest is `docs/pentest-2026-11-18.md`, so most of what Shannon finds
+  new will be in your code.
 - **Security review:** before real customers' money or data, pay for a penetration
   test (`pentest-prep.md`).
+- **Capacity:** measure your deployment with `capacity.md` before launch traffic.
+  Your endpoints are not the template's, and the numbers there are its own.
 - **Bundle budgets:** your screens will replace the template's, so reset the numbers
   with `pnpm --filter web bundle:check --update` and review the diff (`bundle-budget.md`).
 - **Recovery keys:** keep a second copy of the backup private key and anything else
