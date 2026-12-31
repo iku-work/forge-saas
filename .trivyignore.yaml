@@ -81,3 +81,28 @@ vulnerabilities:
       Fixed by patches/decode-uri-component@0.2.2.patch (backport of 0.5.1);
       verified by apps/mobile/src/test/decodeUriComponentPatch.test.ts.
     expired_at: 2027-01-30
+
+  # 2026-12-31 iku-work — expires 2027-03-31
+  #
+  # domutils 3.2.2: CPU and memory exhaustion in removeSubsets() and
+  # getFeed(). Fixed only in 4.x, a major its consumers do not ask for:
+  # css-select 6 (svgo, in the marketing site's static build) and htmlparser2
+  # 10 (html-to-text, in the email renderer the worker runs). Only css-select
+  # calls removeSubsets, on this repo's own files at build time. htmlparser2
+  # calls getFeed only from parseFeed, which html-to-text, selderee and
+  # @react-email/render never call. domutils 1.7.0 (@storybook/test-runner)
+  # is test tooling; only pnpm audit reports it.
+  # The fix: svgo and html-to-text releases that move to domutils 4. Then drop
+  # these two entries and the two pnpm auditConfig ignores.
+  - id: CVE-2026-145164
+    paths:
+      - "pnpm-lock.yaml"
+    statement: domutils 3.2.2; getFeed is never called by anything here.
+    expired_at: 2027-03-31
+  - id: CVE-2026-145165
+    paths:
+      - "pnpm-lock.yaml"
+    statement: >-
+      domutils 3.2.2; removeSubsets runs only in the marketing build, on this
+      repo's own files.
+    expired_at: 2027-03-31

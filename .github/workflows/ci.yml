@@ -1236,14 +1236,21 @@ jobs:
       # itself (unpublished, nothing on PyPI/OSV to audit) is not in it.
       # --disable-pip: every line is pinned and hashed, so there is nothing to
       # resolve and no reason to build a throwaway venv.
-      # No --ignore-vuln: the one there was (ecdsa, via python-jose) went with
-      # python-jose itself (code review 2026-09-30, S5).
+      # One --ignore-vuln, which stops applying on its date (pip-audit has no
+      # expiry of its own): pillow CVE-2026-137940, a crash in ImageMath's
+      # integer division. No fixed release exists (2026-12-31), and nothing
+      # here uses ImageMath. Once one does, upgrade pillow and drop the ignore.
       - name: pip-audit (Python dependency CVEs)
         working-directory: backend
         # Audits the lock, not the environment: the lock is what ships
         # (the Dockerfile installs requirements.lock), and the dev lock is a
         # superset of it at identical versions (one universal resolution).
-        run: pip-audit -r requirements-dev.lock --disable-pip
+        run: |
+          ignore=()
+          if [[ "$(date -u +%F)" < "2027-03-31" ]]; then
+            ignore=(--ignore-vuln CVE-2026-137940)
+          fi
+          pip-audit -r requirements-dev.lock --disable-pip "${ignore[@]}"
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
