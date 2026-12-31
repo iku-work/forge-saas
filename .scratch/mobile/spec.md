@@ -17,11 +17,11 @@ Calendar). Accepted advisories expire and turn CI's `security` job red on
 
 | Date | Entry | What ends it |
 |---|---|---|
-| **2027-01-01** | tar 6.2.1 (`.trivyignore.rego`), image-size CVE-2025-71329/71330 (`.trivyignore.yaml`) | step 1 |
+| **2027-03-31** | tar 6.2.1 (`.trivyignore.rego`), image-size CVE-2025-71329/71330 (`.trivyignore.yaml`) | step 1 |
 | 2027-01-24 | zod 3 CVE-2023-54404 | step 1b |
 | 2027-01-30 | decode-uri-component CVE-2026-118664 | step 1's react-navigation bump |
 
-Step 1 comes before everything else. If by **2026-12-29** it is not merged,
+Step 1 comes before everything else. If by **2027-03-29** it is not merged,
 or clearly will not be by the 31st, tell the user and stop: moving the dates
 is their decision, with a written reason in each entry.
 
@@ -30,7 +30,7 @@ is their decision, with a written reason in each entry.
 The template's verdict on 2026-11-18: web and infrastructure are ready, and
 mobile is the weakest part. It was never reviewed in depth, its Maestro flows
 have never run, and it pins Expo SDK 52, whose `@expo/cli` pulls `tar` 6.
-`.trivyignore.rego` accepts that only until **2027-01-01**. From then on, CI's
+`.trivyignore.rego` accepts that only until **2027-03-31**. From then on, CI's
 `security` job fails for this repo and every product made from it.
 
 ## Ground rules

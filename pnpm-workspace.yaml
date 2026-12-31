@@ -136,7 +136,8 @@ overrides:
   # major it was asked for.
   "fast-uri@3": ">=3.1.7 <4"
   "devalue@5": ">=5.9.3 <6"
-  "js-yaml@3": ">=3.15.0 <4"
+  # 2026-12-31: js-yaml 3 and 4 (below) raised for GHSA-2xrw-5p2q-h55j.
+  "js-yaml@3": ">=3.15.3 <4"
   "nanoid@3": ">=3.3.18 <4"
   "postcss@8": ">=8.5.18 <9"
   "shell-quote@1": ">=1.11.0 <2"
@@ -181,7 +182,10 @@ overrides:
   # 2026-11-16: raised to 1.4.3 for four more advisories (GHSA-6889-vf6x-f3g5,
   # -w4xr-hqv8-ch44, -6cv4-p8m7-4r25, -j8rw-jp99-435v: Ed25519, TLS and header
   # parsing). 1.4.3 is past the minimum release age, so it needs no exemption.
-  "node-forge@1": ">=1.4.3 <2"
+  # 2026-12-31: raised to 1.4.5 (certificate and PBE checks), the newest past
+  # the minimum release age. Six high advisories need 1.4.6 or 1.5.0, both
+  # published 2026-12-27: raise this to >=1.5.0 once that is a week old.
+  "node-forge@1": ">=1.4.5 <2"
   # 2026-11-16: GHSA-r4jh-29pc-gfqr and GHSA-5pm8-86m8-9m6r (DoS) cover every
   # 5.x, and the fixes exist only on 6.x, while get-uri (Lighthouse CI's proxy
   # support, never used for ftp here) still asks for ^5. This crosses a major
@@ -196,7 +200,9 @@ overrides:
   # below. The `pkg@range` key form does *not* work here -- tried as
   # `js-yaml@4`, `js-yaml@^4` and unscoped, and pnpm kept resolving 4.2.0 --
   # whereas naming the parent that asks for it does.
-  "@hey-api/json-schema-ref-parser>js-yaml": ">=4.3.2 <5"
+  "@hey-api/json-schema-ref-parser>js-yaml": ">=4.3.3 <5"
+  "@astrojs/internal-helpers>js-yaml": ">=4.3.3 <5"
+  "@expo/xcpretty>js-yaml": ">=4.3.3 <5"
   "jsdom>undici": ">=7.30.1 <8"
   # 2026-10-30: GHSA-rj75-hqrm-r3gf (postcss-selector-parser, quadratic
   # selector parsing). @tailwindcss/typography pins exactly 6.0.10, and its
@@ -226,15 +232,17 @@ overrides:
   # for ^6.1.11 and never requires tar at all; the blanket floor above had
   # moved it onto 7.x, whose CVE-2026-140229 and fourteen siblings are fixed
   # only in 8.x. Back on its own line it is the 6.2.1 that .trivyignore.rego
-  # already accepts until the Expo upgrade (due before 2027-01-01).
+  # already accepts until the Expo upgrade (due before 2027-03-31).
   "cacache>tar": "^6.2.1"
   # 2026-12-08: from trivy, each on the major its consumers ask for.
   # ws 6 is React Native 0.76's own (CVE-2026-140009); cross-spawn 6 and 7
   # (CVE-2026-137197/-137198/-137199, Windows command injection) and
   # engine.io 6 (CVE-2026-137200) are build and test tooling.
-  "ws@6": ">=6.2.7 <7"
-  "ws@7": ">=7.5.14 <8"
-  "ws@8": ">=8.23.1 <9"
+  # ws raised 2026-12-31 for four more DoS advisories (GHSA-rx28-c24h-x234,
+  # -w7p6-25gg-jppr, -8862-65x6-997w, -25qv-j4h4-x525).
+  "ws@6": ">=6.2.9 <7"
+  "ws@7": ">=7.5.16 <8"
+  "ws@8": ">=8.23.4 <9"
   "cross-spawn@6": ">=6.0.8 <7"
   "cross-spawn@7": ">=7.1.2 <8"
   "engine.io@6": ">=6.6.13 <7"
@@ -364,6 +372,11 @@ auditConfig:
     # one taken from a request, and no source file here imports a glob
     # matcher. Take 4.0.8 with a `"picomatch@4"` override once it is published.
     - GHSA-fc5q-39xc-vjpf
+    # 2026-12-31, high, domutils < 4.0.3: CPU and memory exhaustion in
+    # removeSubsets() and getFeed(). Accepted until 2027-03-31; the reasoning
+    # and the expiry are at the domutils entries in .trivyignore.yaml.
+    - GHSA-42h4-gpjh-8xhf
+    - GHSA-67qx-9g9r-35qr
 
 patchedDependencies:
   decode-uri-component@0.2.2: patches/decode-uri-component@0.2.2.patch

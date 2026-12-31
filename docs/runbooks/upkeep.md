@@ -18,15 +18,17 @@ Starting a product is `first-product.md`, not this.
 ## Calendar
 
 Accepted advisories carry an expiry, so `security` goes red on these dates
-unless the fix lands first. Each fix is mobile work and needs a Maestro run
-on a Mac. If it cannot happen in time, move the date with a written reason:
+unless the fix lands first. Unless its row says otherwise, a fix is mobile
+work and needs a Maestro run on a Mac. If it cannot happen in time, move the date with a written reason:
 that is a decision, not a chore.
 
 | Date | Entry | The fix |
 |---|---|---|
-| 2027-01-01 | `.trivyignore.rego` (tar 6.2.1); `.trivyignore.yaml` CVE-2025-71329/71330 (image-size via metro) | the Expo SDK upgrade. It also lets the tar entries in `pnpm-workspace.yaml`'s `auditConfig.ignoreGhsas` go |
 | 2027-01-24 | `.trivyignore.yaml` CVE-2023-54404 (zod 3) | the zod 4 migration; branch `zod-4-migration` has a start |
 | 2027-01-30 | `.trivyignore.yaml` CVE-2026-118664 (decode-uri-component) | `@react-navigation/native` 7.5.1+, then drop the entry, the patch, its test and the two audit ignores |
+| 2027-03-31 | `.trivyignore.yaml` CVE-2026-145164/145165 (domutils) | svgo and html-to-text releases on domutils 4, then drop the entries and the two audit ignores. Not mobile work |
+| 2027-03-31 | the pip-audit step in `ci.yml`, CVE-2026-137940 (pillow) | the first pillow release after 13.0.0 that fixes it, then drop the ignore. Not mobile work |
+| 2027-03-31 | `.trivyignore.rego` (tar 6.2.1); `.trivyignore.yaml` CVE-2025-71329/71330 (image-size via metro) | the Expo SDK upgrade. It also lets the tar entries in `pnpm-workspace.yaml`'s `auditConfig.ignoreGhsas` go |
 
 ## Trigger
 

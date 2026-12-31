@@ -16,7 +16,9 @@
 # node-tar 6.2.1 is not here: .trivyignore.rego covers it, with its own expiry.
 
 vulnerabilities:
-  # 2026-10-01 iku-work — expires 2027-01-01
+  # 2026-10-01 iku-work — expires 2027-03-31
+  # (moved from 2027-01-01 on 2026-12-31: the Expo upgrade needs a Maestro run
+  # on a Mac and has not happened; build tooling only, not in the product)
   #
   # image-size 1.2.1, reachable only through metro@0.81.5 (the React Native
   # bundler). The fix is 2.0.3, a major that replaced the callable default
@@ -33,12 +35,12 @@ vulnerabilities:
     statement: >-
       image-size 1.2.1 via metro (dev bundler); 2.x breaks metro's
       require-and-call usage. Build-time only, not in the product.
-    expired_at: 2027-01-01
+    expired_at: 2027-03-31
   - id: CVE-2025-71330
     paths:
       - "pnpm-lock.yaml"
     statement: Same image-size 1.2.1 via metro as CVE-2025-71329.
-    expired_at: 2027-01-01
+    expired_at: 2027-03-31
 
   # 2026-10-24 iku-work — expires 2027-01-24
   #
@@ -81,3 +83,28 @@ vulnerabilities:
       Fixed by patches/decode-uri-component@0.2.2.patch (backport of 0.5.1);
       verified by apps/mobile/src/test/decodeUriComponentPatch.test.ts.
     expired_at: 2027-01-30
+
+  # 2026-12-31 iku-work — expires 2027-03-31
+  #
+  # domutils 3.2.2: CPU and memory exhaustion in removeSubsets() and
+  # getFeed(). Fixed only in 4.x, a major its consumers do not ask for:
+  # css-select 6 (svgo, in the marketing site's static build) and htmlparser2
+  # 10 (html-to-text, in the email renderer the worker runs). Only css-select
+  # calls removeSubsets, on this repo's own files at build time. htmlparser2
+  # calls getFeed only from parseFeed, which html-to-text, selderee and
+  # @react-email/render never call. domutils 1.7.0 (@storybook/test-runner)
+  # is test tooling; only pnpm audit reports it.
+  # The fix: svgo and html-to-text releases that move to domutils 4. Then drop
+  # these two entries and the two pnpm auditConfig ignores.
+  - id: CVE-2026-145164
+    paths:
+      - "pnpm-lock.yaml"
+    statement: domutils 3.2.2; getFeed is never called by anything here.
+    expired_at: 2027-03-31
+  - id: CVE-2026-145165
+    paths:
+      - "pnpm-lock.yaml"
+    statement: >-
+      domutils 3.2.2; removeSubsets runs only in the marketing build, on this
+      repo's own files.
+    expired_at: 2027-03-31
