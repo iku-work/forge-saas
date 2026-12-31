@@ -26,8 +26,10 @@
 # **The date below is the expiry.** On that day the security job goes red, and
 # somebody has to upgrade Expo or choose a new date. It lives here because this
 # rule alone decides the outcome: expired entries in the YAML file would not
-# turn the scan red while this rule still matched. 2027-01-01 is also when the
+# turn the scan red while this rule still matched. 2027-03-31 is also when the
 # image-size entries in the YAML file expire, and the same upgrade clears both.
+# Moved from 2027-01-01 on 2026-12-31: the upgrade needs a Maestro run on a Mac
+# and has not happened, and the exposure below is unchanged.
 #
 # The real fix is upgrading @expo/cli: 0.24 (SDK 53) asks for tar 7, and the
 # latest has no tar dependency at all. It needs a Maestro run on a Mac.
@@ -50,5 +52,5 @@ default ignore := false
 ignore if {
 	input.PkgName == "tar"
 	input.InstalledVersion == "6.2.1"
-	time.now_ns() < time.parse_rfc3339_ns("2027-01-01T00:00:00Z")
+	time.now_ns() < time.parse_rfc3339_ns("2027-03-31T00:00:00Z")
 }

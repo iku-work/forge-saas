@@ -232,7 +232,7 @@ overrides:
   # for ^6.1.11 and never requires tar at all; the blanket floor above had
   # moved it onto 7.x, whose CVE-2026-140229 and fourteen siblings are fixed
   # only in 8.x. Back on its own line it is the 6.2.1 that .trivyignore.rego
-  # already accepts until the Expo upgrade (due before 2027-01-01).
+  # already accepts until the Expo upgrade (due before 2027-03-31).
   "cacache>tar": "^6.2.1"
   # 2026-12-08: from trivy, each on the major its consumers ask for.
   # ws 6 is React Native 0.76's own (CVE-2026-140009); cross-spawn 6 and 7
